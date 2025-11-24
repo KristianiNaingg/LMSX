@@ -34,15 +34,5 @@ class LomAssignGrade extends Model
         return $this->belongsTo(User::class, 'user_id', 'id');
     }
 
-    public function feedback_comments()
-    {
-  return $this->hasManyThrough(
-            LomFeedbackComment::class,
-            LomAssignSubmission::class,
-            'assign_id', // FK pada submissions
-            'assign_id', // FK pada comments
-            'id', // PK assignments
-            'id' // PK submissions
-        );
-    }
+    
 }

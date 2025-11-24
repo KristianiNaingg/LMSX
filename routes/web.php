@@ -11,6 +11,9 @@ use App\Http\Controllers\LomUserLogController;
 
 use App\Http\Controllers\LearningContentController;
 use App\Http\Controllers\Lom\AssignController;
+use App\Http\Controllers\Lom\AssignGradeController;
+
+use App\Http\Controllers\Lom\AssignSubmissionController;
 use App\Http\Controllers\Lom\FileController;
 use App\Http\Controllers\Lom\FolderController;
 use App\Http\Controllers\Lom\ForumController;
@@ -26,7 +29,10 @@ use App\Http\Controllers\ParticipantController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReferenceController;
 use App\Http\Controllers\SubtopicController;
+
+
 use App\Http\Controllers\TopicController;
+use App\Http\Controllers\TrackingController;
 use App\Http\Controllers\UsersController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -44,6 +50,7 @@ use Illuminate\Support\Facades\Route;
 
 // Redirect root to Home
 Route::get('/', [HomeController::class, 'index'])->name('home');
+
 
 // Authentication Routes
 Auth::routes();
@@ -68,9 +75,11 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/profile', [ProfileController::class, 'index'])->name('profile');
     Route::post('/profile/upload', [ProfileController::class, 'upload'])->name('profile.upload');
     Route::delete('/profile/remove', [ProfileController::class, 'remove'])->name('profile.remove');
-    Route::get('/pages/{id}', [PageController::class, 'show'])->name('pages.show');
-    Route::get('/folders/{id}', [FolderController::class, 'show'])->name('folders.show');
-    Route::get('/forums/{id}', [ForumController::class, 'show'])->name('forums.show');
+//     Route::get('/pages/{id}', [PageController::class, 'show'])->name('pages.show');
+//     Route::get('/folders/{id}', [FolderController::class, 'show'])->name('folders.show');
+//     Route::get('/forums/{id}', [ForumController::class, 'show'])->name('forums.show');
+
+
 });
 
 // Admin Routes (role:1)
@@ -80,7 +89,6 @@ Route::middleware(['auth', 'role:1'])->group(function () {
     Route::resource('users', UsersController::class);
     Route::put('/users/approve/{id}', [UsersController::class, 'approveUser'])->name('users.approve');
     Route::get('users/{user}', [UsersController::class, 'show'])->name('users.show');
-
 
     Route::get('/users-logs', [LomUserLogController::class, 'index'])->name('admin.lom-logs.index');
     Route::get('/user-logs/{id}', [LomUserLogController::class, 'show'])->name('admin.lom-user-logs.show');   
@@ -147,6 +155,16 @@ Route::middleware(['auth', 'role:2'])->group(function () {
     Route::delete('/lom-assignment/{assignment_id}', [AssignController::class, 'destroy'])->name('assignments.destroy');
     Route::get('/lom-assignment/{assignment_id}/duplicate', [AssignController::class, 'duplicate'])->name('assignments.duplicate');
     Route::post('/lom-assignment/{assignment_id}/duplicated', [AssignController::class, 'storeDuplicate'])->name('assignments.storeDuplicate');
+     // LOM Assignment Grade
+    Route::get('/lom-assignment/{assignment_id}/grade/{submission}', [AssignGradeController::class, 'create'])->name('assignment.grade');
+    Route::post('/lom-assignment/{assignment_id}/grade/{submission}', [AssignGradeController::class, 'store'])->name('assignment.grade.store');
+    // LOM Assignment Submission
+    Route::get('/lom-assignment-submission/{id}', [AssignSubmissionController::class, 'show'])->name('assignments.showAssignmentDosen');
+
+    Route::post('/lom-assignments/{submission}/grade', [AssignGradeController::class, 'store'])->name('assignments.grade');
+    Route::post('/lom-assignments/{submission}/comment', [AssignController::class, 'storeComment'])->name('assignments.comment');
+
+
 
     // LOM File
     Route::get('/lom-file/create', [FileController::class, 'create'])->name('files.create');
@@ -163,6 +181,7 @@ Route::middleware(['auth', 'role:2'])->group(function () {
     Route::get('/lom-folder/create', [FolderController::class, 'create'])->name('folders.create');
     Route::post('/lom-folder/store', [FolderController::class, 'store'])->name('folders.store');
     Route::get('/lom-folder/{folder_id}/edit', [FolderController::class, 'edit'])->name('folders.edit');
+    Route::get('/lom-folders/{id}', [FolderController::class, 'show'])->name('folders.show');
     Route::put('/lom-folder/{folder_id}', [FolderController::class, 'update'])->name('folders.update');
     Route::delete('/lom-folder/{folder_id}', [FolderController::class, 'destroy'])->name('folders.destroy');
 
@@ -179,6 +198,7 @@ Route::middleware(['auth', 'role:2'])->group(function () {
     
     Route::get('/lom-forum/{forum_id}/duplicate', [ForumController::class, 'duplicate'])->name('forums.duplicate');
     Route::post('/lom-forum/{forum_id}/duplicated', [ForumController::class, 'storeDuplicate'])->name('forums.storeDuplicate');
+    Route::get('/lom-forum/{id}', [ForumController::class, 'show'])->name('forums.show');
 
  // Lom Infographic
     Route::get('/lom-infographic/create', [InfographicController::class, 'create'])->name('infographics.create');
@@ -214,6 +234,9 @@ Route::middleware(['auth', 'role:2'])->group(function () {
     Route::get('/lom-page/create', [PageController::class, 'create'])->name('pages.create');
     Route::post('/lom-page/store', [PageController::class, 'store'])->name('pages.store');
     Route::get('/lom-page/{page_id}/edit', [PageController::class, 'edit'])->name('pages.edit');
+
+    Route::get('/pages/{id}', [PageController::class, 'show'])->name('pages.show');
+
     Route::put('/lom-page/{page_id}', [PageController::class, 'update'])->name('pages.update');
     Route::delete('/lom-page/{page_id}', [PageController::class, 'destroy'])->name('pages.destroy');
     
@@ -264,21 +287,27 @@ Route::middleware(['auth', 'role:3'])->group(function () {
 Route::middleware(['auth', 'ensure.ils'])->group(function () {
     Route::get('/home', [HomeController::class, 'index'])->name('dashboard');
     Route::prefix('student')->group(function () {
-        Route::get('/my-courses', [CourseController::class, 'indexStudent'])->name('student.course.index');
-        Route::get('/course/{course_id}/topics', [TopicController::class, 'indexStudent'])->name('student.topic.index');
-        Route::get('/course/{course_id}/topic', [TopicController::class, 'showStudent'])->name('student.topic.show');
+    Route::get('/my-courses', [CourseController::class, 'indexStudent'])->name('student.course.index');
+    Route::get('/course/{course_id}/topics', [TopicController::class, 'indexStudent'])->name('student.topic.index');
+    Route::get('/course/{course_id}/topic', [TopicController::class, 'showStudent'])->name('student.topic.show');
     
-   
-    });
 
     Route::prefix('lom')->group(function () {
-        Route::get('/quizsmahasiswa/{id}', [QuizController::class, 'showMahasiswa'])->name('quiz.showMahasiswa');
+        Route::post('/label/track', [TrackingController::class, 'trackLabel'])
+    ->name('student.lom.trackLabel');
         Route::post('quiz/{id}/submit', [QuizController::class, 'submit'])->name('quiz.submit');
         Route::get('quiz/{quizId}/result/{attemptId}', [QuizController::class, 'result'])->name('quiz.result');
 
-    Route::post('/assignment/submit', [AssignController::class, 'submit'])->name('student.assignment.submit');
-    Route::get('/assignment/{id}', [AssignController::class, 'showStudent'])->name('student.assignment.show');
+        Route::post('/assignment/submit/{id}', [AssignController::class, 'submit'])->name('student.assignment.submit');
+        Route::delete('/assignment/cancel/{id}', [AssignController::class, 'cancelSubmit'])
+        ->name('student.assignment.cancel');
+
+
+
+    
 });
+
+    });
 
     // Route::get('/page/{page_id}', [PageController::class, 'show'])->name('student.page.show');
 
@@ -286,20 +315,18 @@ Route::middleware(['auth', 'ensure.ils'])->group(function () {
     // });
 
     Route::prefix('lom')->middleware(['auth', 'track.lom'])->group(function () {
-
-    // LOM Page
     Route::get('/page/{page_id}', [PageController::class, 'show'])
         ->name('student.page.show');
-
-    
-    
+    Route::get('/assignment/{assignment_id}', [AssignController::class, 'showStudent'])->name('student.assignment.show');
+    Route::get('/folder/{folder_id}', [FolderController::class, 'showStudent'])->name('student.folder.show');
+    Route::get('/quizsmahasiswa/{id}', [QuizController::class, 'showMahasiswa'])->name('quiz.showMahasiswa');
+    Route::get('/url/{id}', [LomUserLogController::class, 'redirect'])->name('student.url.redirect');
 });
 
 
 
 
-    //Lom For Student
- 
+
     
    
 

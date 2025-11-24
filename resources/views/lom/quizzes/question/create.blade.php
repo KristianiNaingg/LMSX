@@ -1,4 +1,4 @@
-@extends('layouts.app')
+@extends('layouts.v_template')
 
 @section('content')
     <div class="container mt-5">
@@ -7,6 +7,26 @@
                 <h2 class="mb-0">Create New {{ $quiz->name }}</h2>
             </div>
             <div class="card-body p-4">
+                <div class="container mt-3">
+    @if(session('success'))
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            {{ session('success') }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    @endif
+
+    @if($errors->any())
+        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+            <ul class="mb-0">
+                @foreach($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    @endif
+</div>
+
                 <form action="{{ route('questions.store', $quiz->id) }}" method="POST" id="quiz-form">
                     @csrf
 

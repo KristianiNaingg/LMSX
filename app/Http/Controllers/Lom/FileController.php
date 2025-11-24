@@ -46,7 +46,7 @@ class FileController extends Controller
                 'file_path.*' => 'required|file|mimes:pdf,doc, newly addeddocx,jpg,jpeg,png,zip,rar|max:10240',
                 'dimension' => 'nullable|exists:learning_dimensions,id',
                 'dimension_options' => 'required_if:dimension,!=,null|array',
-                'dimension_options.*' => 'exists:learning_style_option,id',
+                'dimension_options.*' => 'exists:learning_style_options,id',
                 'folders' => 'nullable|array',
                 'folders.*' => 'exists:lom_folders,id',
             ]);

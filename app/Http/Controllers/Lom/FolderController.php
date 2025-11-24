@@ -121,4 +121,9 @@ class FolderController extends Controller
             return redirect()->back()->withErrors(['error' => 'Gagal menyimpan folder: ' . $e->getMessage()])->withInput();
         }
     }
+
+   public function showStudent($id)
+    {
+        
+    }
 }

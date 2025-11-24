@@ -37,14 +37,14 @@ public function store(Request $request)
         // Validasi data
         $validated = $request->validate([
             'subtopic_id' => 'required|exists:subtopics,id',
-            'content' => 'required|string|max:255',
+            'content' => 'required|string|',
             'dimension' => 'nullable|exists:learning_dimensions,id',
             'dimension_options' => 'nullable|exists:learning_style_options,id',
         ], [
             'subtopic_id.required' => 'Subtopik wajib dipilih.',
             'subtopic_id.exists' => 'Subtopik yang dipilih tidak valid.',
             'content.required' => 'Konten label wajib diisi.',
-            'content.max' => 'Konten label tidak boleh lebih dari 255 karakter.',
+         
             'dimension.exists' => 'Dimensi pembelajaran tidak valid.',
             'dimension_options.exists' => 'Opsi gaya belajar tidak valid.',
         ]);

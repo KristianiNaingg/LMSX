@@ -52,7 +52,7 @@
             <div class="d-flex align-items-start">
                 <i class="fas fa-tasks me-3 text-warning fs-4 mt-1"></i>
                 <div>
-                    <a href="" class="text-decoration-none">
+                    <a href="{{ route('assignments.showAssignmentDosen', $item->id) }}" class="text-decoration-none">
                         <h6 class="mb-1">{!! $item->name !!}</h6>
                     </a>
                     <p class="mb-2 text-muted">{!! $item->description !!}</p>

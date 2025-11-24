@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\Auth;
 
 
 class QuizController extends Controller
@@ -128,6 +129,179 @@ class QuizController extends Controller
 
     
     }
-     public function show($id)
-    {} 
+     /**
+     * Display a listing of the resource.
+     *
+     * @return \Illuminate\Http\Response
+     */
+
+
+   
+public function show($id)
+{
+    try {
+        // Log initial request details
+        Log::info('Attempting to display quiz show page', [
+            'quiz_id' => $id,
+            'user_id' => Auth::id() ?? 'guest',
+            'user_role' => Auth::user()->role ?? 'unknown',
+            'request_path' => request()->path(),
+            'referer' => request()->headers->get('referer') ?? 'none'
+        ]);
+
+        // Load quiz with relations: subtopic → topic → course
+        Log::debug('Loading quiz data for ID: ' . $id);
+        $quiz = LomQuiz::with(['subtopic.topic.course', 'attempts.user'])->findOrFail($id);
+
+        Log::debug('Quiz loaded successfully', [
+            'quiz_name' => $quiz->name,
+            'subtopic_id' => $quiz->subtopic_id,
+            'has_subtopic' => !is_null($quiz->subtopic)
+        ]);
+
+        // Extract related data
+        $subtopic = $quiz->subtopic;
+        $topic = $subtopic->topic ?? null;
+        $course = $topic->course ?? null;
+
+        if (is_null($subtopic) || is_null($topic) || is_null($course)) {
+            Log::warning('Missing related data for quiz', [
+                'quiz_id' => $id,
+                'subtopic' => $subtopic?->id ?? 'null',
+                'topic' => $topic?->id ?? 'null',
+                'course' => $course?->id ?? 'null'
+            ]);
+        }
+
+        // Process participant attempts
+        Log::debug('Processing participant attempts');
+        $participants = $quiz->attempts
+            ->groupBy('user_id')
+            ->map(function ($attempts, $userId) {
+                $highestAttempt = $attempts->sortByDesc('score')->first();
+                Log::debug('Processed participant attempt', [
+                    'user_id' => $userId,
+                    'highest_score' => $highestAttempt->score,
+                    'attempt_number' => $highestAttempt->attempt_number
+                ]);
+                return [
+                    'user' => $highestAttempt->user,
+                    'highest_score' => $highestAttempt->score,
+                    'attempt_number' => $highestAttempt->attempt_number,
+                    'start_time' => $highestAttempt->start_time,
+                    'end_time' => $highestAttempt->end_time,
+                ];
+            })->sortByDesc('highest_score')->values();
+
+        Log::debug('Participants processed', ['participant_count' => $participants->count()]);
+
+        // Prepare and return view
+        Log::info('Rendering quiz show view', [
+            'quiz_id' => $id,
+            'view' => 'layouts.v_template',
+            'content_view' => 'lom.quizzes.show'
+        ]);
+
+        $data = [
+            'menu' => 'menu.v_menu_admin',
+            'content' => 'lom.quizzes.show',
+            'title' => $quiz->name,
+            'quiz' => $quiz,
+            'subtopic' => $subtopic,
+            'topic' => $topic,
+            'course' => $course,
+            'options' => $quiz->options,
+            'participants' => $participants,
+        ];
+
+        return view('layouts.v_template', $data);
+
+    } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+        Log::error('Quiz not found', [
+            'quiz_id' => $id,
+            'user_id' => Auth::id() ?? 'guest',
+            'exception' => $e->getMessage(),
+            'trace' => $e->getTraceAsString()
+        ]);
+        return redirect()->back()->withErrors(['error' => 'Quiz tidak ditemukan.']);
+    } catch (\Exception $e) {
+        Log::error('Failed to display quiz show page', [
+            'quiz_id' => $id,
+            'user_id' => Auth::id() ?? 'guest',
+            'exception' => $e->getMessage(),
+            'trace' => $e->getTraceAsString(),
+            'request_data' => request()->all()
+        ]);
+        return redirect()->back()->withErrors(['error' => 'Gagal menampilkan halaman: ' . $e->getMessage()]);
+    }
 }
+
+    /**
+     * Update the specified resource in storage.
+     *
+     * @param  \Illuminate\Http\Request  $request
+     * @param  \App\Models\MDLQuiz  $mDLQuiz
+     * @return \Illuminate\Http\Response
+     */
+
+
+     public function showMahasiswa($quizId)
+{
+    // Ambil kuis beserta pertanyaan dan percobaan user
+    $quiz = LomQuiz::with([
+        'questions',
+        'attempts' => fn($query) => $query->where('user_id', Auth::id())
+    ])->findOrFail($quizId);
+
+    // Ambil subtopic, topic, dan course
+    $subtopic = $quiz->subtopic;      // Subtopic
+    $topic = $subtopic->topic;        // Topic
+    $course = $topic->course;         // Course
+
+    $now = now();
+
+    // Cek apakah kuis tersedia berdasarkan waktu
+    if (($quiz->time_open && $quiz->time_open > $now) || ($quiz->time_close && $quiz->time_close < $now)) {
+        return redirect()->route('dashboard2')->with('error', 'This quiz is not available.');
+    }
+
+    // Hitung percobaan kuis
+    $attemptCount = $quiz->attempts->count();
+    $maxAttempts = $quiz->max_attempts ?? 0;
+    $canAttempt = $maxAttempts === 0 || $attemptCount < $maxAttempts;
+
+    // Jika sudah mencapai batas percobaan, arahkan ke hasil terakhir
+    if (!$canAttempt) {
+        $lastAttempt = $quiz->attempts->sortByDesc('created_at')->first();
+        if ($lastAttempt) {
+            return redirect()->route('quiz.result', [$quiz->id, $lastAttempt->id])
+                ->with('status', 'You have reached the maximum number of attempts. Here are your results.');
+        }
+        return redirect()->route('dashboard2')->with('error', 'No attempts found for this quiz.');
+    }
+
+    // Return view dengan variabel yang sudah dirapikan
+    return view('layouts.v_template', [
+        'menu'         => 'menu.v_menu_admin',
+        'content'      => 'lom.quizzes.show_mahasiswa',
+        'quiz'         => $quiz,
+        'course'       => $course,
+        'topic'        => $topic,
+        'subtopic'     => $subtopic,
+        'attemptCount' => $attemptCount,
+        'maxAttempts'  => $maxAttempts,
+        'canAttempt'   => $canAttempt,
+        'title'        => $quiz->name,
+        'questions'    => $quiz->questions
+    ]);
+}
+
+
+
+
+
+    }
+
+
+
+

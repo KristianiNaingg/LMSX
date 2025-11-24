@@ -7,6 +7,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use App\Models\LomAssign;
 use App\Models\LomAssignSubmission;
+use App\Models\LomFeedbackComment;
+
 
 use App\Models\LomAssignGrade;
 use App\Models\Subtopic;
@@ -14,6 +16,7 @@ use App\Models\LearningDimension;
 use App\Models\LearningStyleOption;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Carbon\Carbon;
 use Illuminate\Validation\ValidationException;
 
@@ -174,14 +177,7 @@ class AssignController extends Controller
                 'grade' => $assignment->grades->first()
             ];
 
-            Log::info('Assignment data retrieved successfully', [
-                'assignment_id' => $assignment->id,
-                'user_id' => auth()->id(),
-                'view' => 'assignments.showAssignment'
-            ]);
-
-            Log::debug('View data prepared', $viewData);
-
+    
             return view('layouts.v_template', $viewData);
         } catch (\Exception $e) {
             Log::error('Failed to display assignment page', [
@@ -195,64 +191,90 @@ class AssignController extends Controller
         }
     }
 
-    public function submit(Request $request)
+    public function submit(Request $request, LomAssign $assignment)
     {
-        // Validasi input
-       // Validasi input
         $request->validate([
-            'assign_id' => 'required|exists:lom_assigns,id',
             'file_path' => 'required|array|min:1',
             'file_path.*' => 'file|mimes:pdf,doc,docx,ppt,pptx,jpg,jpeg,png,gif,bmp|max:51200',
             'confirm_submission' => 'required|accepted',
-        ], [
-            'assign_id.required' => 'ID tugas wajib diisi.',
-            'assign_id.exists' => 'Tugas tidak ditemukan.',
-            'file_path.required' => 'Minimal satu file harus diunggah.',
-            'file_path.*.mimes' => 'File harus berupa PDF, DOC, DOCX, PPT, PPTX, JPG, JPEG, PNG, GIF, atau BMP.',
-            'file_path.*.max' => 'Ukuran file tidak boleh melebihi 50MB.',
-            'confirm_submission.required' => 'Konfirmasi pengumpulan wajib dicentang.',
         ]);
 
-        try {
-            // Cari assignment untuk memastikan validitas
-            LomAssign::findOrFail($request->assign_id);
-
-            // Simpan semua file dalam array
-            $filePaths = [];
-            foreach ($request->file('file_path') as $file) {
-                $path = $file->store('assignments', 'public');
-                $filePaths[] = 'storage/' . $path;
-                Log::debug('File uploaded', ['path' => 'storage/' . $path]);
-            }
-
-            // Buat satu entri submission dengan file_path sebagai array
-            $submission = LomAssignSubmission::create([
-                'assign_id' => $request->assign_id,
-                'user_id' => auth()->id(),
-                'file_path' => $filePaths,
-                'status' => 'submitted',
-                'submitted_at' => now(),
-                'created_at' => now(),
-            ]);
-
-            Log::info('Assignment submitted successfully', [
-                'submission_id' => $submission->id,
-                'assign_id' => $request->assign_id,
-                'user_id' => auth()->id(),
-                'file_paths' => $filePaths,
-            ]);
-
-            return back()->with('success', 'Tugas berhasil dikumpulkan!');
-            
-        } catch (\Exception $e) {
-            Log::error('Failed to submit assignment', [
-                'assign_id' => $request->assign_id,
-                'user_id' => auth()->id(),
-                'error' => $e->getMessage(),
-            ]);
-            return back()->withErrors(['error' => 'Gagal mengumpulkan tugas: ' . $e->getMessage()]);
+        // Check due date
+        if ($assignment->due_date && now()->greaterThan($assignment->due_date)) {
+            return back()->withErrors(['error' => 'Batas waktu pengumpulan sudah lewat.']);
         }
-    
+
+        // Check existing submission
+        $existing = LomAssignSubmission::where('assign_id', $assignment->id)
+            ->where('user_id', auth()->id())
+            ->first();
+
+        if ($existing && $existing->status === 'submitted') {
+            return back()->withErrors(['error' => 'Anda sudah mengumpulkan tugas ini.']);
+        }
+
+        // Store files
+        $paths = [];
+        foreach ($request->file('file_path') as $file) {
+            $path = $file->store('assignments', 'public');
+            $paths[] = $path; // simpan path relatif
+        }
+
+        LomAssignSubmission::create([
+            'assign_id' => $assignment->id,
+            'user_id' => auth()->id(),
+            'file_path' => $paths,
+            'status' => 'submitted',
+            'submitted_at' => now(),
+        ]);
+
+        return back()->with('success', 'Tugas berhasil dikumpulkan!');
     }
+
+    /**
+     * Cancel submission
+     */
+    public function cancel(LomAssignSubmission $submission)
+    {
+        // Ownership check
+        if ($submission->user_id !== auth()->id()) {
+            return back()->withErrors(['error' => 'Anda tidak memiliki izin untuk membatalkan tugas ini.']);
+        }
+
+        // Due date check
+        if ($submission->assignment->due_date && now()->greaterThan($submission->assignment->due_date)) {
+            return back()->withErrors(['error' => 'Batas waktu sudah lewat. Tidak bisa dibatalkan.']);
+        }
+
+        // Delete files
+        foreach ($submission->files as $file) {
+            $cleanPath = str_replace('storage/', '', $file);
+            Storage::disk('public')->delete($cleanPath);
+        }
+
+        $submission->delete();
+
+        return back()->with('success', 'Pengumpulan tugas dibatalkan.');
+    }
+
+
+
+    public function storeComment(Request $request, $submissionId)
+{
+    $request->validate([
+        'comment' => 'required|string|max:500',
+    ]);
+
+    $submission = LomAssignSubmission::findOrFail($submissionId);
+
+    LomFeedbackComment::create([
+        'assign_id' => $submission->assign_id,
+        'submission_id' => $submission->id,
+        'user_id' => auth()->id(),
+        'comment' => $request->comment,
+    ]);
+
+    return back()->with('success', 'Comment added successfully!');
+}
 
 }

@@ -1,4 +1,4 @@
-@extends('layouts.app')
+@extends('layouts.v_template')
 
 @section('content')
     <div class="container mt-5">

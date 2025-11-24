@@ -22,7 +22,7 @@ class ForumController extends Controller
      */
     public function index()
     {
-        $assignments = LomAssign::with('subtopic')->get();
+        $assignments = LomForum::with('subtopic')->get();
         $menu = 'menu.v_menu_admin';
         return view('assignments.index', compact('assignments', 'menu'));
     }

@@ -1,7 +1,7 @@
 <div class="container mt-4">
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h3 class="mb-0">Activity: 
-            <span class="text-primary">{{ $student->id }}-{{ $student->name }}  </span>
+            <span class="text-primary">{{ $student->id }}-{{ $student->name }}</span>
         </h3>
         <a href="{{ route('admin.lom-logs.index') }}" class="btn btn-secondary">
             ← Back to Student List
@@ -23,10 +23,16 @@
             <label for="lomTypeFilter" class="me-2 fw-semibold">Filter by Type:</label>
             <select id="lomTypeFilter" class="form-select form-select-sm" style="width: 180px;">
                 <option value="">All Types</option>
+                <option value="assignment">Assignment</option>
                 <option value="page">Page</option>
                 <option value="quiz">Quiz</option>
                 <option value="file">File</option>
                 <option value="lesson">Lesson</option>
+                <option value="label">Label</option>
+                <option value="folder">Folder</option>
+                <option value="forum">Forum</option>
+                <option value="url">URL</option>
+                <option value="infographic">Infographic</option>
             </select>
         </div>
     </div>
@@ -51,19 +57,31 @@
                         <td>
                             <span class="badge 
                                 @switch($log->lom_type)
-                                    @case('page') bg-primary @break
+                                    @case('assignment') bg-primary @break
+                                    @case('page') bg-secondary @break
                                     @case('quiz') bg-success @break
                                     @case('file') bg-info @break
                                     @case('lesson') bg-warning text-dark @break
+                                    @case('label') bg-dark text-light @break
+                                    @case('folder') bg-purple text-light @break
+                                    @case('forum') bg-teal text-light @break
+                                    @case('url') bg-indigo text-light @break
+                                    @case('infographic') bg-pink text-light @break
                                     @default bg-secondary
                                 @endswitch
                             ">
                                 <i class="fas 
                                     @switch($log->lom_type)
+                                        @case('assignment') fa-tasks @break
                                         @case('page') fa-book-open @break
                                         @case('quiz') fa-question-circle @break
                                         @case('file') fa-file-alt @break
                                         @case('lesson') fa-chalkboard-teacher @break
+                                        @case('label') fa-tag @break
+                                        @case('folder') fa-folder @break
+                                        @case('forum') fa-comments @break
+                                        @case('url') fa-link @break
+                                        @case('infographic') fa-chart-pie @break
                                         @default fa-cube
                                     @endswitch
                                 "></i>
@@ -87,15 +105,11 @@
 </div>
 
 @push('scripts')
-<!-- ===== Chart.js CDN ===== -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-
-<!-- ===== DataTables Init + Chart ===== -->
 <script>
 document.addEventListener("DOMContentLoaded", function() {
     if (!window.jQuery || !$.fn.DataTable) return;
 
-    // ==== DataTables setup ====
     const table = $('#logDetailTable').DataTable({
         order: [[5, 'desc']],
         language: {
@@ -108,72 +122,58 @@ document.addEventListener("DOMContentLoaded", function() {
         }
     });
 
-    // ==== Filter by LOM Type ====
+    // Filter by LOM Type
     $('#lomTypeFilter').on('change', function() {
         const type = $(this).val();
         table.column(2).search(type ? type : '', true, false).draw();
     });
 
-    // ==== Chart Data Setup ====
+    // Chart.js Data
     const chartCtx = document.getElementById('activityChart').getContext('2d');
-    const chartData = {
-        labels: ['Page', 'Quiz', 'File', 'Lesson'],
-        datasets: [
-            {
-                label: 'Total Accesses',
-                data: [
-                    @json($logs->where('lom_type', 'page')->sum('total_access')),
-                    @json($logs->where('lom_type', 'quiz')->sum('total_access')),
-                    @json($logs->where('lom_type', 'file')->sum('total_access')),
-                    @json($logs->where('lom_type', 'lesson')->sum('total_access'))
-                ],
-                backgroundColor: 'rgba(13, 110, 253, 0.7)', // blue
-                borderColor: 'rgba(13, 110, 253, 1)',
-                borderWidth: 1,
-                borderRadius: 6
-            },
-            {
-                label: 'Total Duration (minutes)',
-                data: [
-                    @json(round($logs->where('lom_type', 'page')->sum('total_duration') / 60, 2)),
-                    @json(round($logs->where('lom_type', 'quiz')->sum('total_duration') / 60, 2)),
-                    @json(round($logs->where('lom_type', 'file')->sum('total_duration') / 60, 2)),
-                    @json(round($logs->where('lom_type', 'lesson')->sum('total_duration') / 60, 2))
-                ],
-                backgroundColor: 'rgba(25, 135, 84, 0.7)', // green
-                borderColor: 'rgba(25, 135, 84, 1)',
-                borderWidth: 1,
-                borderRadius: 6
-            }
-        ]
-    };
+    const chartLabels = ['Assignment','Page','Quiz','File','Lesson','Label','Folder','Forum','URL','Infographic'];
+    const totalAccessData = chartLabels.map(type => {
+        const log = @json($logs);
+        const match = log.find(l => l.lom_type === type.toLowerCase());
+        return match ? match.total_access : 0;
+    });
+    const totalDurationData = chartLabels.map(type => {
+        const log = @json($logs);
+        const match = log.find(l => l.lom_type === type.toLowerCase());
+        return match ? Math.round(match.total_duration / 60 * 100) / 100 : 0;
+    });
 
-    // ==== Chart.js Init ====
     new Chart(chartCtx, {
         type: 'bar',
-        data: chartData,
+        data: {
+            labels: chartLabels,
+            datasets: [
+                {
+                    label: 'Total Accesses',
+                    data: totalAccessData,
+                    backgroundColor: 'rgba(13, 110, 253, 0.7)',
+                    borderColor: 'rgba(13, 110, 253, 1)',
+                    borderWidth: 1,
+                    borderRadius: 6
+                },
+                {
+                    label: 'Total Duration (minutes)',
+                    data: totalDurationData,
+                    backgroundColor: 'rgba(25, 135, 84, 0.7)',
+                    borderColor: 'rgba(25, 135, 84, 1)',
+                    borderWidth: 1,
+                    borderRadius: 6
+                }
+            ]
+        },
         options: {
             responsive: true,
             plugins: {
-                legend: {
-                    position: 'top',
-                    labels: { font: { size: 13 } }
-                },
-                title: {
-                    display: true,
-                    text: 'Total Access vs Duration per LOM Type',
-                    font: { size: 16, weight: 'bold' }
-                }
+                legend: { position: 'top', labels: { font: { size: 13 } } },
+                title: { display: true, text: 'Total Access vs Duration per LOM Type', font: { size: 16, weight: 'bold' } }
             },
             scales: {
-                y: {
-                    beginAtZero: true,
-                    title: { display: true, text: 'Count / Minutes' },
-                    ticks: { stepSize: 1 }
-                },
-                x: {
-                    title: { display: true, text: 'LOM Type' }
-                }
+                y: { beginAtZero: true, title: { display: true, text: 'Count / Minutes' }, ticks: { stepSize: 1 } },
+                x: { title: { display: true, text: 'LOM Type' } }
             }
         }
     });

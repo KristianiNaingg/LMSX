@@ -17,6 +17,8 @@ class LomUserLog extends Model
         'lom_id',
         'lom_type',
         'action',
+        'views',
+
         'duration',
         'accessed_at',
     ];

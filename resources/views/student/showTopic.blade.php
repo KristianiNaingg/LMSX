@@ -104,7 +104,7 @@
             @foreach($subTopic->sorted_items as $item)
                 @if(!$item instanceof App\Models\LomQuiz)
                     @if($item instanceof App\Models\LomLabel)
-                        <div class="p-3 bg-white rounded shadow-sm flex items-center gap-3 border">
+                         <div class="lom-item p-3 bg-white rounded shadow-sm flex items-center gap-3 border" data-lom-type="label" data-lom-id="{{ $item->id }}">
                             <i class="fas fa-tag text-primary"></i>
                             <span>{!! $item->content !!}</span>
                         </div>
@@ -123,7 +123,7 @@
                            class="flex items-center gap-3 p-3 bg-white rounded shadow-sm hover:bg-gray-50 border">
                             <i class="fas {{ $icon }} fs-4"></i>
                             <div>
-                                <h6 class="mb-0">{{ $item->name }}</h6>
+                                <h6 class="mb-0">{{ $item->name}}</h6>
                                 <small class="text-gray-500">{{ basename($item->file_path) }}</small>
                             </div>
                         </a>
@@ -160,7 +160,7 @@
                             </div>
                         </a>
                     @elseif($item instanceof App\Models\LomFolder)
-                        <a href="{{ route('folders.show', $item->id) }}"
+                        <a href="{{ route('student.folder.show', $item->id) }}"
                            class="flex items-center gap-3 p-3 bg-white rounded shadow-sm hover:bg-gray-50 border">
                             <i class="fas fa-folder text-yellow-500 fs-4"></i>
                             <div>
@@ -169,7 +169,7 @@
                             </div>
                         </a>
                     @elseif($item instanceof App\Models\LomUrl)
-                        <a href="{{ $item->url_link }}" target="_blank"
+                        <a href="{{ route('student.url.redirect', $item->id) }}" target="_blank"
                            class="flex items-center gap-3 p-3 bg-white rounded shadow-sm hover:bg-gray-50 border">
                             <i class="fas fa-link text-red-500 fs-4"></i>
                             <div>
@@ -178,7 +178,7 @@
                             </div>
                         </a>
                     @elseif($item instanceof App\Models\LomLesson)
-                        <div class="p-3 bg-white rounded shadow-sm border">
+                        <div class="lom-item p-3 bg-white rounded shadow-sm border" data-lom-type="lesson" data-lom-id="{{ $item->id }}">
                             <i class="fas fa-book-open text-purple fs-4 me-2"></i>
                             <div>
                                 <h6>{!! $item->name !!}</h6>
@@ -267,3 +267,63 @@
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css"/>
 <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const CSRF_TOKEN = document.querySelector('meta[name="csrf-token"]').content;
+    const lomData = new Map(); // element -> { views, startTime, duration }
+
+    const trackLOM = (lomType, lomId, duration = 0, views = 0) => {
+        fetch('/lom-user-log/update-duration', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': CSRF_TOKEN
+            },
+            body: JSON.stringify({ lom_type: lomType, lom_id: lomId, duration, views })
+        });
+    };
+
+    document.querySelectorAll('.lom-item').forEach(el => {
+        const type = el.dataset.lomType;
+        if(!['label','file','infographic','lesson'].includes(type)) return;
+
+        lomData.set(el, { views: 0, startTime: null, duration: 0 });
+        const lomId = el.dataset.lomId;
+
+        const observer = new IntersectionObserver(entries => {
+            entries.forEach(entry => {
+                const data = lomData.get(el);
+                if(entry.isIntersecting) {
+                    // Muncul di viewport → hitung view sekali per kemunculan
+                    data.views += 1;
+                    data.startTime = Date.now();
+                } else if(data.startTime) {
+                    // Hilang dari viewport → hitung durasi
+                    const elapsed = (Date.now() - data.startTime) / 1000;
+                    data.duration += elapsed;
+                    data.startTime = null;
+
+                    // Kirim update ke server
+                    trackLOM(type, lomId, data.duration, data.views);
+                }
+            });
+        }, { threshold: 0.5 }); // 50% terlihat
+
+        observer.observe(el);
+    });
+
+    // Pastikan semua LOM terupdate sebelum halaman ditutup
+    window.addEventListener('beforeunload', () => {
+        lomData.forEach((data, el) => {
+            if(data.startTime) {
+                const elapsed = (Date.now() - data.startTime) / 1000;
+                data.duration += elapsed;
+                data.startTime = null;
+            }
+            trackLOM(el.dataset.lomType, el.dataset.lomId, data.duration, data.views);
+        });
+    });
+});
+
+</script>
+

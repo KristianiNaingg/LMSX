@@ -51,7 +51,7 @@ class HomeController extends Controller
     // Periksa apakah user sudah menyelesaikan kuesioner ILS
     $hasCompletedILS = UserLearningStyleOption::where('user_id', $user->id)->exists();
     if (!$hasCompletedILS) {
-        return redirect()->route('ils.ils_kuesioner_processing');
+        return redirect()->route('ils.ils_kuesioner');
     }
 
     // Ambil data gaya belajar

@@ -12,15 +12,17 @@ class LomFeedbackComment extends Model
     protected $primaryKey = 'id';
 
     // Timestamps dinonaktifkan
-    public $timestamps = false;
+    public $timestamps = true;
 
     // Kolom yang bisa diisi (mass assignment)
     protected $fillable = [
         'submission_id',
         'user_id',
         'comment',
-        'created_at',
+       
     ];
+
+
 
     public function submission()
     {
@@ -32,15 +34,16 @@ class LomFeedbackComment extends Model
         return $this->belongsTo(User::class, 'user_id', 'id');
     }
      public function assignment()
-    {
-        return $this->hasOneThrough(
-            LomAssign::class,
-            LomAssignSubmission::class,
-            'id', // PK pada submissions
-            'id', // PK pada assignments
-            'submission_id', // FK comments
-            'assign_id' // FK submissions
-        );
-    }
+{
+    return $this->hasOneThrough(
+        LomAssign::class,              // Model tujuan
+        LomAssignSubmission::class,    // Model perantara
+        'id',                          // Foreign key di LomAssignSubmission (ke assignment)
+        'id',                          // Primary key di LomAssign
+        'submission_id',               // Foreign key di LomFeedbackComment (ke submission)
+        'assign_id'                    // Foreign key di LomAssignSubmission (ke assignment)
+    );
+}
+
 
 }
